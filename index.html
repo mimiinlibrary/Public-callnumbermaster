@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>책은 제자리에 - 도서부 다람쥐의 도전</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap');
+        
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background-color: #fef3c7;
+            font-family: 'Gaegu', cursive;
+        }
+
+        body {
+            overflow-y: auto;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        .game-header-info {
+            position: fixed;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10000;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(5px);
+            padding: 6px 20px;
+            border-bottom-left-radius: 15px;
+            border-bottom-right-radius: 15px;
+            font-size: 13px;
+            color: #1e293b;
+            font-family: sans-serif;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            pointer-events: none;
+        }
+
+        .book-item {
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+            touch-action: none;
+        }
+
+        .book-item:active {
+            cursor: grabbing;
+        }
+
+        .dragging {
+            opacity: 0.5;
+            transform: scale(1.05);
+        }
+
+        .success-border {
+            box-shadow: 0 0 25px #22c55e !important;
+            border: 5px solid #22c55e !important;
+        }
+
+        .error-border {
+            box-shadow: 0 0 25px #ef4444 !important;
+            border: 5px solid #ef4444 !important;
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #fef3c7;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #d97706;
+            border-radius: 10px;
+        }
+
+        .call-number-text {
+            font-family: 'Malgun Gothic', sans-serif;
+            letter-spacing: -0.02em;
+        }
+
+        .main-container {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 50px;
+            padding-bottom: 50px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-header-info">
+        북평여자고등학교 | 서가뜰 도서관 | 사서교사 이미혜 제작
+    </div>
+
+    <!-- Opening Screen -->
+    <div id="opening-screen" class="fixed inset-0 bg-[#fef3c7] flex flex-col items-center justify-center z-50 p-6 text-center">
+        <div class="mb-8 animate__animated animate__fadeInUp">
+            <svg width="150" height="150" viewBox="0 0 200 200">
+                <circle cx="100" cy="110" r="60" fill="#d97706" />
+                <circle cx="70" cy="80" r="25" fill="#d97706" />
+                <circle cx="130" cy="80" r="25" fill="#d97706" />
+                <circle cx="85" cy="100" r="8" fill="#fff" />
+                <circle cx="115" cy="100" r="8" fill="#fff" />
+                <circle cx="85" cy="100" r="4" fill="#000" />
+                <circle cx="115" cy="100" r="4" fill="#000" />
+                <path d="M90 130 Q100 140 110 130" stroke="#000" fill="transparent" stroke-width="2" />
+            </svg>
+        </div>
+        <div class="max-w-md bg-white p-6 rounded-3xl shadow-xl border-4 border-amber-600 animate__animated animate__fadeIn">
+            <!-- innerHTML을 사용하여 줄바꿈 태그를 렌더링하도록 변경 -->
+            <p id="story-text" class="text-2xl font-bold text-amber-900 mb-4 leading-relaxed"></p>
+            <button id="skip-btn" class="px-8 py-2 bg-amber-600 text-white rounded-full hover:bg-amber-700 transition font-bold text-xl shadow-md">다음</button>
+        </div>
+    </div>
+
+    <!-- Menu Screen -->
+    <div id="menu-screen" class="hidden flex flex-col items-center justify-center min-h-screen p-6 text-center">
+        <h1 class="text-6xl md:text-8xl font-bold text-amber-900 mb-6 animate__animated animate__bounceIn">책은 제자리에</h1>
+        <p class="text-xl md:text-2xl text-amber-800 mb-10 font-bold px-4">도서관 서가를 지키는 완벽한 정렬의 달인이 되어보세요! 🐿️</p>
+        <div class="flex flex-col md:flex-row gap-4">
+            <button onclick="showInfo()" class="px-8 py-4 bg-white text-amber-900 border-4 border-amber-600 text-2xl rounded-2xl hover:bg-amber-50 shadow-lg font-bold">게임 설명</button>
+            <button onclick="startGame()" class="px-12 py-4 bg-amber-600 text-white text-3xl rounded-2xl hover:bg-amber-700 shadow-xl transition-transform hover:scale-105 font-bold">게임 시작</button>
+        </div>
+    </div>
+
+    <!-- Info Modal -->
+    <div id="info-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[11000] p-4">
+        <div class="bg-white p-6 rounded-3xl max-w-2xl w-full border-8 border-amber-400 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <h2 class="text-3xl font-bold mb-4 text-amber-900 text-center">🐿️ 게임 가이드</h2>
+            
+            <div class="flex-grow overflow-y-auto pr-2 custom-scroll space-y-6">
+                <div class="bg-amber-50 p-5 rounded-xl border-2 border-amber-100">
+                    <h3 class="text-2xl font-bold text-amber-800 mb-4 flex items-center">
+                        <span class="mr-2">📚</span> [정렬 규칙 마스터하기]
+                    </h3>
+                    <ul class="space-y-4 text-lg text-gray-800">
+                        <li class="flex flex-col">
+                            <span class="font-bold text-amber-700">① 분류기호: 숫자가 작은 순서대로!</span>
+                            <span class="text-sm text-gray-600 ml-4">(예: 813.11은 813.6보다 앞)</span>
+                        </li>
+                        <li class="flex flex-col">
+                            <span class="font-bold text-amber-700">② 저자기호: 성씨는 가나다순, 숫자는 앞자리부터 문자순!</span>
+                            <span class="text-sm text-gray-600 ml-4">(예: 김57이 김7보다 앞)</span>
+                        </li>
+                        <li class="flex flex-col">
+                            <span class="font-bold text-amber-700">③ 저작기호: 첫 글자 자모음 순서대로!</span>
+                            <span class="text-sm text-gray-600 ml-4">(예: 가 < 개 < 권 < 김 < 깨)</span>
+                        </li>
+                        <li class="flex flex-col">
+                            <span class="font-bold text-amber-700">④ 부차기호: 권차(v.)와 복본(c.) 숫자가 낮은 순서대로!</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border-2 border-slate-100">
+                    <h3 class="text-2xl font-bold text-slate-800 mb-4 flex items-center">
+                        <span class="mr-2">🎖️</span> [도서부 자격증 등급]
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="p-3 bg-green-50 rounded-lg border border-green-200">
+                            <p class="font-bold text-green-700">🌱 신규(0-4점)</p>
+                            <p class="text-sm text-green-800">서가 위치를 익히는 새내기</p>
+                        </div>
+                        <div class="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                            <p class="font-bold text-blue-700">👨‍🎓 정식(5-9점)</p>
+                            <p class="text-sm text-blue-800">저자기호 비교가 익숙한 숙련가</p>
+                        </div>
+                        <div class="p-3 bg-orange-50 rounded-lg border border-orange-200">
+                            <p class="font-bold text-orange-700">🔥 열정적(10-14점)</p>
+                            <p class="text-sm text-orange-800">자모음 순서까지 마스터한 전문가</p>
+                        </div>
+                        <div class="p-3 bg-purple-50 rounded-lg border border-purple-200">
+                            <p class="font-bold text-purple-700">👑 최고(15점+)</p>
+                            <p class="text-sm text-purple-800">청구기호의 달인, 전설의 마스터!</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="hideInfo()" class="mt-6 w-full py-4 bg-amber-600 text-white text-2xl font-bold rounded-2xl hover:bg-amber-700 shadow-lg transition-all active:scale-95">도전 준비 완료!</button>
+        </div>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" class="hidden main-container w-full max-w-5xl mx-auto px-4">
+        
+        <div class="w-full flex justify-between items-center mt-4 mb-6">
+            <div id="badge-display" class="bg-white p-3 rounded-2xl border-4 border-amber-500 shadow-md text-center min-w-[110px]">
+                <div id="badge-icon" class="text-3xl">🌱</div>
+                <p id="badge-name" class="text-xs font-bold text-gray-500">신규 도서부</p>
+                <p class="text-xl font-bold text-amber-900">점수: <span id="score-text">0</span></p>
+            </div>
+            
+            <div class="bg-white p-3 rounded-2xl border-4 border-red-500 shadow-lg text-center min-w-[110px]">
+                <p class="text-[10px] font-bold text-red-400">남은 시간</p>
+                <p class="text-3xl font-bold text-red-600 leading-none" id="timer-text">01:30</p>
+            </div>
+        </div>
+
+        <div class="w-full bg-[#8b4513] rounded-3xl p-4 md:p-8 border-8 border-[#5d2e0d] shadow-2xl relative mb-10">
+            <div id="book-shelf" class="flex gap-2 md:gap-3 items-end justify-center min-h-[280px] bg-amber-100 rounded-xl p-4 shadow-inner overflow-x-auto">
+                <!-- Books generated here -->
+            </div>
+            <div class="mt-8 text-center flex flex-col md:flex-row justify-center gap-4">
+                <button id="submit-btn" onclick="checkOrder()" class="px-24 py-5 bg-green-500 text-white text-3xl rounded-2xl hover:bg-green-600 shadow-lg border-b-8 border-green-700 active:border-b-0 active:translate-y-2 transition-all font-bold">정렬 확인</button>
+            </div>
+        </div>
+
+        <div id="hint-section" class="w-full flex flex-col items-center justify-center gap-6 mt-4 pb-20">
+            <div id="game-squirrel" class="animate__animated animate__fadeIn">
+                <svg width="120" height="120" viewBox="0 0 200 200">
+                    <circle cx="100" cy="110" r="60" fill="#d97706" />
+                    <circle cx="70" cy="80" r="25" fill="#d97706" />
+                    <circle cx="130" cy="80" r="25" fill="#d97706" />
+                    <g id="squirrel-eyes">
+                        <circle cx="85" cy="100" r="8" fill="#fff" />
+                        <circle cx="115" cy="100" r="8" fill="#fff" />
+                        <circle cx="85" cy="100" r="4" fill="#000" />
+                        <circle cx="115" cy="100" r="4" fill="#000" />
+                    </g>
+                    <path id="squirrel-mouth" d="M90 130 Q100 140 110 130" stroke="#000" fill="transparent" stroke-width="2" />
+                </svg>
+            </div>
+            
+            <div id="hint-bubble" class="hidden bg-white p-6 rounded-3xl border-4 border-amber-400 relative max-w-md shadow-2xl animate__animated animate__fadeInUp">
+                <p class="text-amber-500 text-sm font-bold mb-1">🐿️ 다람쥐의 힌트:</p>
+                <p id="hint-text" class="text-xl font-bold text-amber-900 leading-relaxed"></p>
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-6 bg-white border-l-4 border-t-4 border-amber-400 rotate-45"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen" class="hidden min-h-screen flex flex-col items-center justify-center p-8 text-center pt-24 bg-white">
+        <h2 class="text-6xl font-bold mb-4 text-amber-900">정리 완료!</h2>
+        <div id="result-icon" class="text-9xl mb-4 animate__animated animate__tada">🌱</div>
+        <div class="bg-amber-50 p-8 rounded-3xl border-4 border-amber-500 mb-8 shadow-inner w-full max-w-lg">
+            <p class="text-4xl mb-2 font-bold text-amber-900"><span id="final-score" class="text-amber-600">0</span>점 획득!</p>
+            <h3 id="final-rank-name" class="text-3xl font-bold text-amber-700 mb-4">신규 도서부원</h3>
+            <p id="final-rank-desc" class="text-xl text-gray-700 leading-snug"></p>
+        </div>
+        <button onclick="location.reload()" class="px-16 py-5 bg-amber-600 text-white text-3xl rounded-2xl shadow-xl hover:bg-amber-700 font-bold mb-10">처음으로</button>
+    </div>
+
+    <!-- Combo Alert -->
+    <div id="combo-alert" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-7xl font-bold text-red-500 drop-shadow-lg z-50 pointer-events-none hidden animate__animated animate__zoomIn">콤보!</div>
+
+    <script>
+        let score = 0;
+        let combo = 0;
+        let timeLeft = 90;
+        let currentBooks = [];
+        let timerInterval;
+        let wrongAttempts = 0;
+        let dragSrcEl = null;
+
+        // 요청하신 줄바꿈 위치에 <br> 태그 적용
+        const stories = [
+            "학교 도서관에<br>온 걸 환영해! 🐿️",
+            "책들이 뒤섞여 있으면<br>학생들이 책을 찾을 수 없어.",
+            "최고의 도서부 자격증을 따서<br>도서부의 전설이 되어 보렴! 시작할까?"
+        ];
+        let currentStoryIdx = 0;
+
+        window.onload = () => updateStory();
+
+        function updateStory() {
+            const textElement = document.getElementById('story-text');
+            if (!textElement) return;
+            // innerHTML을 사용하여 <br> 태그가 실제 줄바꿈으로 렌더링되게 함
+            textElement.innerHTML = stories[currentStoryIdx];
+            document.getElementById('skip-btn').onclick = () => {
+                currentStoryIdx++;
+                if (currentStoryIdx < stories.length) updateStory();
+                else {
+                    document.getElementById('opening-screen').classList.add('animate__animated', 'animate__fadeOut');
+                    setTimeout(() => {
+                        document.getElementById('opening-screen').style.display = 'none';
+                        document.getElementById('menu-screen').classList.remove('hidden');
+                    }, 500);
+                }
+            };
+        }
+
+        function showInfo() { document.getElementById('info-modal').classList.remove('hidden'); }
+        function hideInfo() { document.getElementById('info-modal').classList.add('hidden'); }
+
+        function startGame() {
+            document.getElementById('menu-screen').style.display = 'none';
+            document.getElementById('game-screen').classList.remove('hidden');
+            score = 0; combo = 0; timeLeft = 90;
+            updateBadge();
+            generateProblem();
+            startTimer();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                if (timeLeft <= 0) endGame();
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const mins = Math.floor(timeLeft / 60);
+            const secs = timeLeft % 60;
+            const timerEl = document.getElementById('timer-text');
+            if(timerEl) timerEl.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        const KDC_COLORS = { '0': '#22c55e', '1': '#ef4444', '2': '#94a3b8', '3': '#f97316', '4': '#38bdf8', '5': '#1e40af', '6': '#facc15', '7': '#84cc16', '8': '#2563eb', '9': '#a855f7' };
+        const SURNAMES = ["김", "이", "박", "최", "정", "강", "조", "윤", "장", "임", "신", "유", "한", "오", "서", "남", "황", "안", "송", "전", "홍"];
+        const COMPLEX_CHARS = ["가", "나", "다", "라", "마", "바", "사", "아", "자", "차", "카", "타", "파", "하", "개", "교", "권", "김", "깨", "꽃", "쇄", "훼", "뜀", "큐", "씨", "따", "때"];
+
+        function formatClassification(num) {
+            let n = parseFloat(num);
+            let integer = Math.floor(n).toString().padStart(3, '0');
+            let decimal = (n % 1).toFixed(2).substring(2);
+            if (decimal === "00") return integer;
+            if (decimal.endsWith("0")) return `${integer}.${decimal[0]}`;
+            return `${integer}.${decimal}`;
+        }
+
+        function generateRandomBook(overrides = {}) {
+            const classificationRaw = overrides.classificationRaw !== undefined 
+                ? overrides.classificationRaw 
+                : (Math.floor(Math.random() * 700) + 300 + (Math.random() > 0.5 ? Math.random() : 0)).toFixed(2);
+            
+            const surname = overrides.surname || SURNAMES[Math.floor(Math.random() * SURNAMES.length)];
+            const authorNumStr = overrides.authorNumStr || (Math.floor(Math.random() * 998) + 1).toString();
+            const complexChar = overrides.complexChar || COMPLEX_CHARS[Math.floor(Math.random() * COMPLEX_CHARS.length)];
+            const copy = overrides.copy || (Math.random() > 0.85 ? "v." + (Math.floor(Math.random() * 9) + 1) : "");
+
+            return {
+                id: Math.random(),
+                label: { 
+                    classification: formatClassification(classificationRaw), 
+                    authorFull: surname + authorNumStr + complexChar, 
+                    copy: copy 
+                },
+                data: { 
+                    classificationRaw: classificationRaw, 
+                    surname: surname, 
+                    authorNumStr: authorNumStr, 
+                    complexChar: complexChar, 
+                    copy: copy 
+                }
+            };
+        }
+
+        function generateProblem() {
+            wrongAttempts = 0; 
+            hideHint();
+            let books = [];
+            const strategy = Math.floor(Math.random() * 3);
+
+            if (strategy === 0) {
+                const commonClass = (Math.floor(Math.random() * 700) + 300 + (Math.random() > 0.5 ? Math.random() : 0)).toFixed(2);
+                const count = Math.random() > 0.6 ? 3 : 2;
+                for (let i = 0; i < count; i++) {
+                    books.push(generateRandomBook({ classificationRaw: commonClass }));
+                }
+                while (books.length < 4) {
+                    books.push(generateRandomBook());
+                }
+            } else if (strategy === 1) {
+                const commonSurname = SURNAMES[Math.floor(Math.random() * SURNAMES.length)];
+                const commonClass = (Math.floor(Math.random() * 700) + 300).toFixed(1);
+                const count = Math.random() > 0.5 ? 3 : 2;
+                for (let i = 0; i < count; i++) {
+                    books.push(generateRandomBook({ surname: commonSurname, classificationRaw: commonClass }));
+                }
+                while (books.length < 4) {
+                    books.push(generateRandomBook());
+                }
+            } else {
+                const commonSurname = SURNAMES[Math.floor(Math.random() * SURNAMES.length)];
+                const commonNum = (Math.floor(Math.random() * 90) + 10).toString();
+                books.push(generateRandomBook({ surname: commonSurname, authorNumStr: commonNum }));
+                books.push(generateRandomBook({ surname: commonSurname, authorNumStr: commonNum }));
+                while (books.length < 4) {
+                    books.push(generateRandomBook());
+                }
+            }
+
+            const uniqueCheck = new Set(books.map(b => b.label.classification + b.label.authorFull + b.label.copy));
+            if (uniqueCheck.size < 4) {
+                return generateProblem();
+            }
+
+            currentBooks = books;
+            renderBooks(shuffle([...books]));
+        }
+
+        function renderBooks(books) {
+            const shelf = document.getElementById('book-shelf');
+            if(!shelf) return;
+            shelf.innerHTML = '';
+            books.forEach(book => {
+                const bookDiv = document.createElement('div');
+                bookDiv.className = 'book-item bg-white w-20 md:w-24 h-60 md:h-64 border-2 border-gray-400 rounded-lg shadow-lg flex flex-col justify-end p-2 text-center animate__animated animate__fadeInUp';
+                bookDiv.draggable = true;
+                bookDiv.dataset.id = book.id;
+                bookDiv.style.borderLeft = `12px solid ${KDC_COLORS[book.label.classification[0]] || '#000'}`;
+                bookDiv.innerHTML = `
+                    <div class="bg-gray-50 border-2 border-gray-300 p-2 rounded call-number-text flex flex-col items-center justify-center h-full max-h-[140px]">
+                        <div class="text-[18px] md:text-[22px] font-black text-black leading-tight">${book.label.classification}</div>
+                        <div class="text-[16px] md:text-[19px] font-bold text-gray-800 leading-tight mt-1">${book.label.authorFull}</div>
+                        <div class="text-[14px] md:text-[16px] font-bold text-red-600 mt-1">${book.label.copy}</div>
+                    </div>
+                `;
+                setupDragEvents(bookDiv);
+                shelf.appendChild(bookDiv);
+            });
+        }
+
+        function setupDragEvents(el) {
+            el.addEventListener('dragstart', function() { this.classList.add('dragging'); dragSrcEl = this; });
+            el.addEventListener('dragover', e => e.preventDefault());
+            el.addEventListener('drop', function() {
+                if (dragSrcEl !== this) {
+                    const shelf = document.getElementById('book-shelf');
+                    const all = Array.from(shelf.children);
+                    all.indexOf(dragSrcEl) < all.indexOf(this) ? this.after(dragSrcEl) : this.before(dragSrcEl);
+                }
+            });
+            el.addEventListener('dragend', function() { this.classList.remove('dragging'); });
+        }
+
+        function compareBooks(a, b) {
+            const classA = parseFloat(a.data.classificationRaw);
+            const classB = parseFloat(b.data.classificationRaw);
+            if (classA !== classB) return classA - classB;
+            if (a.data.surname !== b.data.surname) return a.data.surname.localeCompare(b.data.surname, 'ko');
+            if (a.data.authorNumStr !== b.data.authorNumStr) return a.data.authorNumStr.localeCompare(b.data.authorNumStr);
+            if (a.data.complexChar !== b.data.complexChar) return a.data.complexChar.localeCompare(b.data.complexChar, 'ko');
+            if (a.data.copy !== b.data.copy) return a.data.copy.localeCompare(b.data.copy, undefined, { numeric: true });
+            return 0;
+        }
+
+        function checkOrder() {
+            const shelf = document.getElementById('book-shelf');
+            const currentIds = Array.from(shelf.children).map(el => parseFloat(el.dataset.id));
+            const sorted = [...currentBooks].sort(compareBooks);
+            const correctIds = sorted.map(b => b.id);
+            if (JSON.stringify(currentIds) === JSON.stringify(correctIds)) {
+                handleSuccess(Array.from(shelf.children));
+            } else {
+                handleFailure(Array.from(shelf.children), sorted);
+            }
+        }
+
+        function handleSuccess(els) {
+            els.forEach(el => el.classList.add('success-border'));
+            score++; combo++;
+            document.getElementById('score-text').innerText = score;
+            setSquirrelState('happy');
+            if (combo >= 3) { timeLeft += 3; showComboEffect(); }
+            setTimeout(() => {
+                generateProblem(); updateBadge(); setSquirrelState('idle');
+                els.forEach(el => el.classList.remove('success-border'));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }, 1000);
+        }
+
+        function handleFailure(els, sorted) {
+            els.forEach(el => el.classList.add('error-border'));
+            combo = 0; wrongAttempts++;
+            setSquirrelState('sad');
+            if (wrongAttempts >= 1) showHint(sorted);
+            setTimeout(() => els.forEach(el => el.classList.remove('error-border')), 800);
+        }
+
+        function showHint(sorted) {
+            const bubble = document.getElementById('hint-bubble');
+            const shelf = document.getElementById('book-shelf');
+            const currentEls = Array.from(shelf.children);
+            let firstWrongIdx = -1;
+            for (let i = 0; i < currentEls.length; i++) {
+                if (parseFloat(currentEls[i].dataset.id) !== sorted[i].id) {
+                    firstWrongIdx = i;
+                    break;
+                }
+            }
+            const targetBook = sorted[firstWrongIdx];
+            let msg = `저런! <b>${targetBook.label.classification} ${targetBook.label.authorFull}</b> 책이 지금보다 더 앞에 와야 해!`;
+            document.getElementById('hint-text').innerHTML = msg;
+            bubble.classList.remove('hidden');
+            setTimeout(() => bubble.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+        }
+
+        function hideHint() { document.getElementById('hint-bubble').classList.add('hidden'); }
+        function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+        function updateBadge() {
+            const info = getRankInfo(score);
+            document.getElementById('badge-icon').innerText = info.icon;
+            document.getElementById('badge-name').innerText = info.name;
+        }
+
+        function getRankInfo(s) {
+            if (s >= 15) return { name: "최고의 도서부", icon: "👑", desc: "청구기호의 달인, 전설의 마스터! 도서관의 자부심입니다!" };
+            if (s >= 10) return { name: "열정적 도서부", icon: "🔥", desc: "자모음 순서까지 마스터한 전문가예요." };
+            if (s >= 5) return { name: "정식 도서부", icon: "📚", desc: "저자기호 비교가 익숙한 숙련가예요." };
+            return { name: "신규 도서부", icon: "🌱", desc: "서가 위치를 익히는 새내기예요." };
+        }
+
+        function setSquirrelState(state) {
+            const eyes = document.getElementById('squirrel-eyes');
+            const mouth = document.getElementById('squirrel-mouth');
+            if (state === 'happy') {
+                eyes.innerHTML = `<path d="M75 100 Q85 90 95 100" stroke="#000" fill="transparent" stroke-width="4"/><path d="M105 100 Q115 90 125 100" stroke="#000" fill="transparent" stroke-width="4"/>`;
+                mouth.setAttribute('d', 'M80 130 Q100 150 120 130');
+            } else if (state === 'sad') {
+                eyes.innerHTML = `<circle cx="85" cy="100" r="4" fill="#000"/><circle cx="115" cy="100" r="4" fill="#000"/><path d="M80 115 Q85 110 90 115" stroke="blue" fill="transparent" stroke-width="2"/>`;
+                mouth.setAttribute('d', 'M90 140 Q100 130 110 140');
+            } else {
+                eyes.innerHTML = `<circle cx="85" cy="100" r="8" fill="#fff"/><circle cx="115" cy="100" r="8" fill="#fff"/><circle cx="85" cy="100" r="4" fill="#000"/><circle cx="115" cy="100" r="4" fill="#000"/>`;
+                mouth.setAttribute('d', 'M90 130 Q100 140 110 130');
+            }
+        }
+
+        function showComboEffect() { 
+            const a = document.getElementById('combo-alert'); 
+            if(a) { a.classList.remove('hidden'); setTimeout(() => a.classList.add('hidden'), 800); }
+        }
+
+        function endGame() {
+            clearInterval(timerInterval);
+            document.getElementById('game-screen').classList.add('hidden');
+            const resultScreen = document.getElementById('result-screen');
+            resultScreen.classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+            const info = getRankInfo(score);
+            document.getElementById('result-icon').innerText = info.icon;
+            document.getElementById('final-rank-name').innerText = info.name;
+            document.getElementById('final-rank-desc').innerText = info.desc;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
